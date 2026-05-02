@@ -222,9 +222,13 @@ function SignInPrompt() {
               </button>
             ))}
           </div>
-          <p className="text-[10px] text-white/20 text-center mt-3">
-            First time? Run <code className="text-eco/60">POST /api/seed</code> in dev to create these accounts.
-          </p>
+          <div className="mt-3 pt-3 border-t border-white/10 text-center">
+            <p className="text-[11px] text-white/30">First time here?</p>
+            <a href="/setup"
+              className={cn(buttonVariants({ size: 'sm' }), 'bg-white/10 hover:bg-white/15 text-white/70 hover:text-white border-0 mt-2 text-xs')}>
+              → Create demo accounts in one click
+            </a>
+          </div>
         </div>
       </div>
     </main>

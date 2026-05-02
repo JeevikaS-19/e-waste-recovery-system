@@ -1,9 +1,9 @@
-// GET /api/recycling — fetch all recycling requests for the logged-in user
-// POST /api/recycling — create a new recycling request (below)
+// GET /api/recycling — fetch all recycling requests for the logged-in user.
+// POST /api/recycling — create a new recycling request.
+// Both use the session client (no service role key required).
 
 import { cookies } from 'next/headers';
 import { createClient as createServerSupabase } from '@/utils/supabase/server';
-import { createServerClient } from '@/lib/supabase-server';
 import { estimateRecyclingValue } from '@/lib/recycling-value';
 import { classifyByCategory, getBagType } from '@/lib/device-classifier';
 import { checkLifetime } from '@/lib/lifetime-checker';
@@ -18,8 +18,7 @@ export async function GET() {
     if (authError || !user) {
       return Response.json({ data: null, error: 'Unauthorized' }, { status: 401 });
     }
-    const admin = createServerClient();
-    const { data, error } = await admin
+    const { data, error } = await supabase
       .from('recycling_requests')
       .select('*, devices(*)')
       .eq('user_id', user.id)
@@ -58,10 +57,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const admin = createServerClient();
-
-    // Fetch the device to compute value and verify ownership
-    const { data: device, error: deviceError } = await admin
+    // Fetch device (session client — RLS ensures it belongs to this user)
+    const { data: device, error: deviceError } = await supabase
       .from('devices')
       .select('*')
       .eq('id', device_id)
@@ -72,7 +69,6 @@ export async function POST(request: Request) {
       return Response.json({ data: null, error: 'Device not found' }, { status: 404 });
     }
 
-    // Compute the recycling value at request time
     const category = device.product_category as DeviceCategory;
     const lifetime = checkLifetime(device.purchased_at, category);
     const recyclingValue = estimateRecyclingValue(
@@ -80,12 +76,10 @@ export async function POST(request: Request) {
       lifetime.ageYears,
       DEVICE_LIFETIMES[category],
     );
-
     const deviceClass = classifyByCategory(category);
     const bag_type = getBagType(deviceClass);
 
-    // Insert the recycling request
-    const { data: recyclingRequest, error: insertError } = await admin
+    const { data: recyclingRequest, error: insertError } = await supabase
       .from('recycling_requests')
       .insert({
         user_id: user.id,
@@ -105,8 +99,8 @@ export async function POST(request: Request) {
       return Response.json({ data: null, error: insertError.message }, { status: 500 });
     }
 
-    // Ensure earnings row exists for this user (trigger covers new users, but be safe)
-    await admin
+    // Ensure earnings row exists
+    await supabase
       .from('earnings')
       .upsert({ user_id: user.id }, { onConflict: 'user_id', ignoreDuplicates: true });
 

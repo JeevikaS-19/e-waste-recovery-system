@@ -1,14 +1,11 @@
-// GET /api/devices
-// Returns all devices for the logged-in user, annotated with current
-// lifetime status and recycling value (recomputed live, not stored stale).
+// GET /api/devices — fetch and re-annotate all devices for the logged-in user.
+// Uses the session client (no service role needed; RLS handles row filtering).
 
 import { cookies } from 'next/headers';
 import { createClient as createServerSupabase } from '@/utils/supabase/server';
-import { createServerClient } from '@/lib/supabase-server';
 import { checkLifetime } from '@/lib/lifetime-checker';
 import { estimateRecyclingValue } from '@/lib/recycling-value';
-import { classifyByCategory } from '@/lib/device-classifier';
-import { getBagType } from '@/lib/device-classifier';
+import { classifyByCategory, getBagType } from '@/lib/device-classifier';
 import { DEVICE_LIFETIMES } from '@/constants/lifetimes';
 import type { DeviceCategory } from '@/types/index';
 
@@ -17,15 +14,13 @@ export async function GET() {
     const cookieStore = await cookies();
     const supabase = createServerSupabase(cookieStore);
 
-    // Verify the user is authenticated
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) {
       return Response.json({ data: null, error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Fetch raw devices from DB (use service role to bypass RLS for reliability)
-    const admin = createServerClient();
-    const { data: devices, error: dbError } = await admin
+    // Session client — RLS ensures only this user's devices are returned
+    const { data: devices, error: dbError } = await supabase
       .from('devices')
       .select('*')
       .eq('user_id', user.id)
@@ -36,7 +31,6 @@ export async function GET() {
       return Response.json({ data: null, error: dbError.message }, { status: 500 });
     }
 
-    // Re-annotate each device with fresh lifetime + value (so data never goes stale)
     const annotated = (devices ?? []).map((device) => {
       const category = device.product_category as DeviceCategory;
       const lifetime = checkLifetime(device.purchased_at, category);
